@@ -68,6 +68,7 @@ def insert_obstacle(data):
                     operational_status,
                     survey_status,
                     maximum_height_agl_ft,
+                    diameter_ft,
                     description,
                     geometry,
                     obstacle_attributes                    
@@ -80,6 +81,7 @@ def insert_obstacle(data):
                     :operational_status,
                     :survey_status,
                     :maximum_height_agl_ft,
+                    :diameter_ft,
                     :description,
                     ST_SetSRID(
                         ST_GeomFromGeoJSON(:geometry),
@@ -120,6 +122,7 @@ def select_obstacle(obstacle_id):
                     surveyed_by,
                     approved_by,
                     maximum_height_agl_ft,
+                    diameter_ft,
                     description,
                     obstacle_attributes,
                     ST_AsGeoJSON(geometry)::json AS geometry
@@ -151,6 +154,7 @@ def select_obstacles(survey_status=None):
                     operational_status,
                     survey_status,
                     maximum_height_agl_ft,
+                    diameter_ft,
                     description,
                     obstacle_attributes,
                     ST_AsGeoJSON(geometry)::json AS geometry
@@ -186,6 +190,7 @@ def select_obstacles_by_site_context(site_id):
                     o.operational_status,
                     o.survey_status,
                     o.maximum_height_agl_ft,
+                    o.diameter_ft,
                     o.description,
                     o.obstacle_attributes,
                     ST_AsGeoJSON(o.geometry)::json AS geometry
@@ -329,6 +334,7 @@ def select_obstacles_by_site_id(site_id):
                     operational_status,
                     survey_status,
                     maximum_height_agl_ft,
+                    diameter_ft,
                     description,
                     obstacle_attributes,
                     ST_AsGeoJSON(geometry)::json AS geometry
@@ -354,6 +360,7 @@ def patch_obstacle_record(obstacle_id, data):
                 SET
                     obstacle_name = :obstacle_name,
                     maximum_height_agl_ft = :maximum_height_agl_ft,
+                    diameter_ft = :diameter_ft,
                     description = :description
                 WHERE obstacle_id = :obstacle_id
                 RETURNING obstacle_id, obstacle_name
@@ -574,6 +581,7 @@ def select_obstacles_by_collection_id(obstacle_collection_id):
                     o.operational_status,
                     o.survey_status,
                     o.maximum_height_agl_ft,
+                    o.diameter_ft,
                     o.description,
                     o.obstacle_attributes,
                     ST_AsGeoJSON(o.geometry)::json AS geometry

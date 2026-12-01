@@ -16,6 +16,7 @@ CREATE TABLE obstacles (
     deleted_at TIMESTAMPTZ NULL,
     deleted_by VARCHAR(100) NULL,
     geometry geometry(Geometry,4326) NOT NULL,
+    diameter_ft INTEGER NULL,
     obstacle_attributes JSONB NOT NULL DEFAULT '[]'::jsonb,
 
     CONSTRAINT fk_obstacles_site
@@ -32,6 +33,21 @@ ADD CONSTRAINT chk_obstacles_maximum_height
 CHECK (
     maximum_height_agl_ft IS NULL
     OR maximum_height_agl_ft >= 0
+);
+
+ALTER TABLE obstacles
+ADD CONSTRAINT obstacles_diameter_ft_check
+CHECK (
+    (
+        ST_GeometryType(geometry) = 'ST_Point'
+        AND diameter_ft IS NOT NULL
+        AND diameter_ft > 0
+    )
+    OR
+    (
+        ST_GeometryType(geometry) <> 'ST_Point'
+        AND diameter_ft IS NULL
+    )
 );
 
 CREATE INDEX idx_obstacles_name

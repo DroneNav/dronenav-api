@@ -74,6 +74,21 @@ from app.services.elevation_service import (
 )
 
 
+def validate_obstacle_diameter(geometry_type, diameter_ft):
+    if geometry_type == "Point":
+        if (
+            isinstance(diameter_ft, bool)
+            or not isinstance(diameter_ft, int)
+            or diameter_ft <= 0
+        ):
+            return "diameter_ft must be a positive integer for Point obstacles"
+
+    elif diameter_ft is not None:
+        return "diameter_ft is only applicable to Point obstacles"
+
+    return None
+
+
 def validate_obstacle_payload(data):
     required_fields = [
         "obstacle_name",
@@ -101,7 +116,10 @@ def validate_obstacle_payload(data):
             "LineString, or Polygon"
         )
 
-    return None
+    return validate_obstacle_diameter(
+        geometry["type"],
+        data.get("diameter_ft"),
+    )
 
 
 def validate_obstacle_patch(data):
@@ -131,15 +149,20 @@ def normalize_obstacle_payload(data):
         "operational_status": DEFAULT_OBSTACLE_STATUS,
         "survey_status": DEFAULT_SURVEY_STATUS,
         "maximum_height_agl_ft": data.get("maximum_height_agl_ft"),
+        "diameter_ft": data.get("diameter_ft"),
         "description": data.get("description"),
         "geometry": data["geometry"],
     }
 
 
-def normalize_obstacle_patch(data):
+def normalize_obstacle_patch(data, existing_obstacle):
     return {
         "obstacle_name": data["obstacle_name"],
         "maximum_height_agl_ft": data.get("maximum_height_agl_ft"),
+        "diameter_ft": data.get(
+            "diameter_ft",
+            existing_obstacle["diameter_ft"],
+        ),
         "description": data.get("description"),
     }
 
@@ -164,6 +187,7 @@ def format_obstacle(row):
         "surveyed_by": row.get("surveyed_by"),
         "approved_by": row.get("approved_by"),
         "maximum_height_agl_ft": row["maximum_height_agl_ft"],
+        "diameter_ft": row["diameter_ft"],
         "description": row["description"],
         "geometry": row["geometry"],
         "obstacle_attributes": row["obstacle_attributes"],
@@ -183,6 +207,7 @@ def format_obstacle_summary(row):
         "operational_status": row["operational_status"],
         "survey_status": row["survey_status"],
         "maximum_height_agl_ft": row["maximum_height_agl_ft"],
+        "diameter_ft": row["diameter_ft"],
         "description": row["description"],
         "geometry": row["geometry"],
         "obstacle_attributes": row["obstacle_attributes"],
@@ -299,7 +324,23 @@ def patch_obstacle(obstacle_id, data):
     if error:
         return None, error
 
-    normalized_data = normalize_obstacle_patch(data)
+    existing_obstacle = select_obstacle(obstacle_id)
+
+    if existing_obstacle is None:
+        return None, "Obstacle not found"
+
+    normalized_data = normalize_obstacle_patch(
+        data,
+        existing_obstacle,
+    )
+
+    error = validate_obstacle_diameter(
+        existing_obstacle["geometry"]["type"],
+        normalized_data["diameter_ft"],
+    )
+
+    if error:
+        return None, error
 
     row = patch_obstacle_record(
         obstacle_id,
