@@ -68,6 +68,9 @@ from app.routes.residential_destination import residential_destinations_bp
 from app.routes import aircraft_calibration_profiles
 assert aircraft_calibration_profiles is not None
 
+from app.routes import aircraft_peripherals
+assert aircraft_peripherals is not None
+
 import os
 
 
