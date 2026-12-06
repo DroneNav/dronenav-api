@@ -104,6 +104,7 @@ def validate_aircraft_peripheral_payload(data):
             return f"Missing required field: {field}"
 
     allowed_fields = set(required_fields) | {
+        "safety_critical",
         "operational_status",
     }
 
@@ -150,6 +151,10 @@ def validate_aircraft_peripheral_values(data):
                 f"{maximum_length} characters"
             )
 
+    if "safety_critical" in data:
+        if not isinstance(data["safety_critical"], bool):
+            return "safety_critical must be a boolean"
+
     if "operational_status" in data:
         if data["operational_status"] not in (
             "active",
@@ -172,6 +177,7 @@ def validate_aircraft_peripheral_patch(data):
         "profile_id",
         "profile_version",
         "installation_parameters",
+        "safety_critical",
         "operational_status",
         "updated_by",
     }
@@ -233,6 +239,7 @@ def format_aircraft_peripheral(row):
         "profile_id": row["profile_id"],
         "profile_version": row["profile_version"],
         "installation_parameters": row["installation_parameters"],
+        "safety_critical": row["safety_critical"],
         "operational_status": row["operational_status"],
         "created_at": (
             row["created_at"].isoformat()

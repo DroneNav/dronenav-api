@@ -10,6 +10,7 @@ CREATE TABLE aircraft_peripherals (
     profile_id text NOT NULL,
     profile_version text NOT NULL,
     installation_parameters jsonb NOT NULL,
+    safety_critical boolean NOT NULL DEFAULT false,
     operational_status varchar(20) NOT NULL DEFAULT 'inactive',
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by varchar(100) NOT NULL,

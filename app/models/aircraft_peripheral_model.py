@@ -60,6 +60,7 @@ def insert_aircraft_peripheral_record(data):
                     profile_id,
                     profile_version,
                     installation_parameters,
+                    safety_critical,
                     operational_status,
                     created_by
                 )
@@ -69,6 +70,7 @@ def insert_aircraft_peripheral_record(data):
                     :profile_id,
                     :profile_version,
                     CAST(:installation_parameters AS jsonb),
+                    :safety_critical,
                     :operational_status,
                     :created_by
                 )
@@ -81,6 +83,9 @@ def insert_aircraft_peripheral_record(data):
                 "profile_version": data["profile_version"],
                 "installation_parameters": json.dumps(
                     data["installation_parameters"]
+                ),
+                "safety_critical": data.get(
+                    "safety_critical", False
                 ),
                 "operational_status": data.get(
                     "operational_status", "inactive"
@@ -103,6 +108,7 @@ def select_aircraft_peripheral_record(aircraft_peripheral_id):
                     profile_id,
                     profile_version,
                     installation_parameters,
+                    safety_critical,
                     operational_status,
                     created_at,
                     created_by,
@@ -130,6 +136,7 @@ def select_aircraft_peripheral_records(aircraft_id):
                     profile_id,
                     profile_version,
                     installation_parameters,
+                    safety_critical,
                     operational_status,
                     created_at,
                     created_by,
@@ -153,6 +160,7 @@ def patch_aircraft_peripheral_record(
         "profile_id",
         "profile_version",
         "installation_parameters",
+        "safety_critical",
         "operational_status",
     ]
 
