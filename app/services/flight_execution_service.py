@@ -81,6 +81,7 @@ from app.models.flight_execution_model import (
 )
 from app.models.flight_plan_subscription_model import (
     insert_flight_plan_subscription,
+    select_flight_plan_subscriptions,
 )
 from app.models.site_model import select_site
 from app.config.database import engine
@@ -1374,9 +1375,20 @@ def get_flight_execution(flight_execution_id):
             "error": "Flight Execution Record not found."
         }, 404
 
-    return format_flight_execution(
+    subscriptions = select_flight_plan_subscriptions(
+        flight_execution["flight_plan_id"]
+    )
+
+    response = format_flight_execution(
         flight_execution
-    ), 200
+    )
+
+    response["subscriber_names"] = [
+        subscription["subscriber_name"]
+        for subscription in subscriptions
+    ]
+
+    return response, 200
 
 
 def get_next_flight_execution(
