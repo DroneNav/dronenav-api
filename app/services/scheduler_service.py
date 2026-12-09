@@ -69,10 +69,9 @@ from app.services.flight_execution_service import (
     launch_scheduled_flight_execution,
 )
 
-from app.navproxy.drupal_update_status import (
+from app.services.flight_plan_notification_service import (
     notify_flight_plan_status,
 )
-
 
 logger = logging.getLogger(__name__)
 

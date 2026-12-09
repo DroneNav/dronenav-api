@@ -771,6 +771,29 @@ def select_resumable_flight_execution_by_flight_plan(
         )
 
 
+def select_flight_plan_notification_context(flight_execution_id):
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("""
+                SELECT
+                    flight_plan_id,
+                    COALESCE(
+                        root_flight_execution_id,
+                        flight_execution_id
+                    ) AS root_flight_execution_id
+                FROM flight_executions
+                WHERE flight_execution_id = :flight_execution_id
+            """),
+            {
+                "flight_execution_id": flight_execution_id,
+            },
+        )
+
+        row = result.mappings().first()
+
+        return dict(row) if row is not None else None
+
+
 def select_root_flight_execution_id(
     flight_execution_id,
 ):

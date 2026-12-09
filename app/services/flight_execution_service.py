@@ -52,6 +52,7 @@ from app.services.tfr_availability_service import (
 )
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from urllib.parse import urlsplit
 
 from app.config.constants import (
     EXECUTION_STATUS_ACTIVE,
@@ -77,6 +78,9 @@ from app.models.flight_execution_model import (
     select_resumable_flight_execution_by_flight_plan,
     select_root_flight_execution_id,
     update_flight_execution_route_segment_index,
+)
+from app.models.flight_plan_subscription_model import (
+    insert_flight_plan_subscription,
 )
 from app.models.site_model import select_site
 from app.config.database import engine
@@ -176,6 +180,91 @@ def next_sitl_connection():
             fcntl.flock(state_file, fcntl.LOCK_UN)
 
 
+def _validate_flight_plan_subscriptions(subscribers):
+    errors = []
+
+    if not isinstance(subscribers, list):
+        return [
+            {
+                "field": "subscribers",
+                "code": "invalid_subscribers",
+                "message": "Subscribers must be a list.",
+            }
+        ]
+
+    subscriber_names = set()
+
+    for index, subscriber in enumerate(subscribers):
+        field = f"subscribers[{index}]"
+
+        if not isinstance(subscriber, dict):
+            errors.append({
+                "field": field,
+                "code": "invalid_subscriber",
+                "message": "Subscriber must be a JSON object.",
+            })
+            continue
+
+        subscriber_name = subscriber.get("subscriber_name")
+        callback_url = subscriber.get("callback_url")
+
+        if (
+            not isinstance(subscriber_name, str)
+            or not subscriber_name.strip()
+            or subscriber_name != subscriber_name.strip()
+            or len(subscriber_name) > 64
+        ):
+            errors.append({
+                "field": f"{field}.subscriber_name",
+                "code": "invalid_subscriber_name",
+                "message": "A valid subscriber name is required.",
+            })
+        elif subscriber_name.casefold() in subscriber_names:
+            errors.append({
+                "field": f"{field}.subscriber_name",
+                "code": "duplicate_subscriber",
+                "message": "Duplicate subscriber names are not permitted.",
+            })
+        else:
+            subscriber_names.add(subscriber_name.casefold())
+
+        valid_url = False
+
+        if isinstance(callback_url, str) and callback_url:
+            try:
+                parsed_url = urlsplit(callback_url)
+
+                valid_url = (
+                    parsed_url.scheme == "https"
+                    and bool(parsed_url.hostname)
+                    and parsed_url.username is None
+                    and parsed_url.password is None
+                    and not parsed_url.fragment
+                    and not any(
+                        character.isspace()
+                        or ord(character) < 32
+                        or ord(character) == 127
+                        for character in callback_url
+                    )
+                    and "\\" not in callback_url
+                )
+
+                # Validate the port, if explicitly supplied.
+                parsed_url.port
+
+            except ValueError:
+                valid_url = False
+
+        if not valid_url:
+            errors.append({
+                "field": f"{field}.callback_url",
+                "code": "invalid_callback_url",
+                "message": "A valid HTTPS callback URL is required.",
+            })
+
+    return errors
+
+
 def create_flight_execution(data):
     if isinstance(data, list):
         return _create_multi_flight_execution(data)
@@ -240,6 +329,23 @@ def _create_multi_flight_execution(data):
 
     validation_errors = []
     prepared_flight_executions = []
+
+    subscribers = data[0].get("subscribers", [])
+
+    validation_errors.extend(
+        _validate_flight_plan_subscriptions(subscribers)
+    )
+
+    for index, flight_execution_data in enumerate(data[1:], start=1):
+        if "subscribers" in flight_execution_data:
+            validation_errors.append({
+                "field": f"[{index}].subscribers",
+                "code": "invalid_subscription_placement",
+                "message": (
+                    "Subscriptions must be specified only "
+                    "in the root Flight Execution submission."
+                ),
+            })
 
     for index, flight_execution_data in enumerate(data):
 
@@ -327,6 +433,15 @@ def _create_multi_flight_execution(data):
             if index == 0:
                 root_flight_execution = flight_execution
 
+        for subscriber in subscribers:
+            insert_flight_plan_subscription(
+                connection=connection,
+                flight_plan_id=flight_plan_id,
+                subscriber_name=subscriber["subscriber_name"],
+                callback_url=subscriber["callback_url"],
+            )
+
+
     return accepted_response(
         root_flight_execution,
         status_code=201,
@@ -390,6 +505,12 @@ def _create_single_flight_execution(data):
 
     errors = validate_flight_execution_submission(data, operational_timezone)
 
+    subscribers = data.get("subscribers", [])
+
+    errors.extend(
+        _validate_flight_plan_subscriptions(subscribers)
+    )
+
     if errors:
         return rejected_response(errors)
 
@@ -427,6 +548,14 @@ def _create_single_flight_execution(data):
             ),
             matching_flight_band=matching_flight_band,
         )
+
+        for subscriber in subscribers:
+            insert_flight_plan_subscription(
+                connection=connection,
+                flight_plan_id=flight_plan_id,
+                subscriber_name=subscriber["subscriber_name"],
+                callback_url=subscriber["callback_url"],
+            )
 
     return accepted_response(
         flight_execution,
