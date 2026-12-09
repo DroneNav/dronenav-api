@@ -115,6 +115,10 @@ app.register_blueprint(flight_actual_path_bp)
 app.register_blueprint(tfrs_bp)
 app.register_blueprint(aircraft_bp)
 app.register_blueprint(residential_destinations_bp)
+# Register test endpoints only in development mode.
+if os.getenv("FLASK_ENV") == "development":
+    from tests.flight_plan_callback import flight_plan_callback_bp
+    app.register_blueprint(flight_plan_callback_bp)
 
 
 @app.after_request

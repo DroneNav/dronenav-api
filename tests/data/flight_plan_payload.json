@@ -1,0 +1,19 @@
+{
+    "flight_plan_id": null,
+    "authority_id": "019e886f-5110-7067-90f9-17e73143a30a",
+    "aviator_id": "0e9ab13e-48f4-47e5-b194-dd8c74705492",
+    "aircraft_id": "03783415-5b60-4662-b23a-71f267e6cb28",
+    "flight_class": "Recreational",
+    "origin_site_id": "019ea939-91e5-7617-9d17-4c7042a00674",
+    "destination_site_id": "019ead49-ccec-7221-aac8-565d47c1d295",
+    "requested_departure_datetime": null,
+    "departure_droneport_id": "019eac37-02a7-7057-9c2a-7db18a6de4b8",
+    "arrival_droneport_id": "019ead54-297d-7eac-b160-b44c53520bda",
+    "flight_path_ids": [
+        "019eae9f-0d67-7e68-ad2d-db8c167c4929",
+        "019eadd9-906b-7ca6-8965-48954549afcf"
+    ],
+    "submitted_by": "dronenav",
+    "destination_type": "droneport",
+    "drop_address_id": null
+}
