@@ -72,6 +72,7 @@ from app.models.flight_execution_model import (
     claim_reusable_flight_execution,
     select_flight_executions,
     select_flight_execution,
+    select_flight,
     select_next_flight_execution,
     select_resumable_flight_execution_by_flight_plan,
     select_root_flight_execution_id,
@@ -105,11 +106,37 @@ def next_sitl_connection():
     endpoints = [
         endpoint.strip()
         for endpoint in os.environ["DRONENAV_SITL_ENDPOINTS"].split(",")
-        if endpoint.strip()
     ]
 
-    if not endpoints:
-        raise ValueError("No SITL endpoints configured.")
+    if not endpoints or any(not endpoint for endpoint in endpoints):
+        raise ValueError("Invalid SITL endpoint configuration.")
+
+    peripheral_configuration = os.environ.get(
+        "DRONENAV_PERIPHERAL_ENDPOINTS"
+    )
+
+    peripheral_endpoints = None
+
+    if peripheral_configuration is not None:
+        peripheral_endpoints = [
+            endpoint.strip()
+            for endpoint in peripheral_configuration.split(",")
+        ]
+
+        if any(not endpoint for endpoint in peripheral_endpoints):
+            raise ValueError("Invalid peripheral endpoint configuration.")
+
+        if len(endpoints) != len(peripheral_endpoints):
+            raise ValueError(
+                "SITL and peripheral endpoint counts must match."
+            )
+
+        all_endpoints = endpoints + peripheral_endpoints
+
+        if len(set(all_endpoints)) != len(all_endpoints):
+            raise ValueError(
+                "SITL and peripheral endpoints must be unique."
+            )
 
     state_path = os.path.join(
         os.path.dirname(
@@ -128,14 +155,23 @@ def next_sitl_connection():
             current = state_file.read().strip()
             sequence = int(current) if current else 0
 
-            connection = endpoints[sequence % len(endpoints)]
+            index = sequence % len(endpoints)
+
+            connection = endpoints[index]
+
+            peripheral_connection = (
+                peripheral_endpoints[index]
+                if peripheral_endpoints is not None
+                else None
+            )
 
             state_file.seek(0)
             state_file.truncate()
             state_file.write(str(sequence + 1))
             state_file.flush()
 
-            return connection
+            return connection, peripheral_connection
+
         finally:
             fcntl.flock(state_file, fcntl.LOCK_UN)
 
@@ -1010,11 +1046,25 @@ def launch_navproxy(
     if navproxy_fc_mode is not None:
         child_env["NAVPROXY_FC_MODE"] = navproxy_fc_mode
 
+    peripheral_connection_string = os.environ.get(
+        "DRONENAV_PERIPHERAL_CONNECTION"
+    )
+
     if os.environ.get("DRONENAV_SITL_ENDPOINTS"):
-        connection_string = next_sitl_connection()
+        (
+            connection_string,
+            peripheral_connection_string,
+        ) = next_sitl_connection()
 
     if connection_string is not None:
         child_env["DRONENAV_MAVLINK_CONNECTION"] = connection_string
+
+    if peripheral_connection_string is not None:
+        child_env["DRONENAV_PERIPHERAL_CONNECTION"] = (
+            peripheral_connection_string
+        )
+    else:
+        child_env.pop("DRONENAV_PERIPHERAL_CONNECTION", None)
 
     with open(navproxy_log_path, "a", encoding="utf-8") as log_file:
         subprocess.Popen(
@@ -1176,6 +1226,12 @@ def launch_reusable_flight_execution(
         "flight_execution_id": str(flight_execution_id),
         "flight_id": str(flight["flight_id"]),
     }, 200
+
+
+def get_flight_by_id(flight_id):
+    """Retrieve a Flight record by its Flight ID."""
+
+    return select_flight(flight_id)
 
 
 def get_flight_execution(flight_execution_id):

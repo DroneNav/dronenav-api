@@ -228,6 +228,33 @@ def insert_flight_execution_record(connection, data, planned_route_occupancy=Non
     return record
 
 
+def select_flight(flight_id):
+    """Retrieve a Flight record by its Flight ID."""
+
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("""
+                SELECT
+                    flight_id,
+                    flight_execution_id,
+                    aviator_id,
+                    aircraft_id,
+                    scheduled_departure_utc,
+                    created_at
+                FROM flight
+                WHERE flight_id = :flight_id
+            """),
+            {"flight_id": flight_id},
+        )
+
+        row = result.mappings().first()
+
+        if row is None:
+            return None
+
+        return dict(row)
+
+
 def select_flight_execution(flight_execution_id):
     with engine.connect() as connection:
         result = connection.execute(
