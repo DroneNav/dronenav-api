@@ -76,11 +76,6 @@ import os
 
 app = Flask(__name__)
 
-# Reset SITL round-robin sequence on API startup.
-if os.environ.get("DRONENAV_SITL_ENDPOINTS"):
-    with open("tmp/dronenav_sitl_sequence", "w") as file:
-        file.write("0")
-
 CORS(
     app,
     resources={
