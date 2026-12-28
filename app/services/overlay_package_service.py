@@ -66,6 +66,43 @@ from app.services.timezone_service import (
     resolve_authoritative_site_timezone,
 )
 
+from app.services.site_service import (
+    get_site_by_id,
+)
+from app.services.zone_service import (
+    get_zones_by_site_id,
+)
+from app.services.droneport_service import (
+    get_droneports_by_site_id,
+)
+from app.services.route_service import (
+    get_contained_routes_by_site_id,
+)
+from app.services.obstacle_service import (
+    get_obstacles_by_site_id,
+)
+
+
+def get_site_package(site_id):
+
+    site = get_site_by_id(site_id)
+
+    if site is None:
+        return None, "Site not found"
+
+    zones = get_zones_by_site_id(site_id)
+    droneports = get_droneports_by_site_id(site_id)
+    routes = get_contained_routes_by_site_id(site_id)
+    obstacles = get_obstacles_by_site_id(site_id)
+
+    return {
+        "site": site,
+        "zones": zones or [],
+        "droneports": droneports or [],
+        "routes": routes or [],
+        "obstacles": obstacles or [],
+    }, None
+
 
 def survey_overlay_package(site_id, data):
 

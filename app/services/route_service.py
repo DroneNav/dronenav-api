@@ -59,7 +59,7 @@ from app.config.constants import (
 )
 
 from app.models.overlay_package_model import (
-    get_context_package_record,
+    get_site_context_record,
 )
 
 from app.models.route_model import (
@@ -536,6 +536,11 @@ def get_routes_by_site_id(site_id):
     return [format_route_summary(row) for row in rows]
 
 
+def get_contained_routes_by_site_id(site_id):
+    rows = select_routes_by_site_id(site_id, contained_only=True)
+    return [format_route_summary(row) for row in rows]
+
+
 def get_route_context(route_id):
 
     route = get_route_by_id(route_id)
@@ -557,36 +562,37 @@ def get_route_context(route_id):
     ):
         site_ids.append(destination_site_id)
 
-    packages = []
+    contexts = []
 
     for site_id in site_ids:
-        context, error = get_context_package_record(
+        context, error = get_site_context_record(
             site_id=site_id
         )
 
         if error:
             return None, error
 
-        packages.append(
-            format_context_package(context)
+        contexts.append(
+            format_site_context(context)
         )
 
     return {
-        "packages": packages,
+        "contexts": contexts,
         "selected_route_id": route_id,
     }, None
 
 
-def format_context_package(context_package):
+def format_site_context(context):
 
-    if context_package is None:
+    if context is None:
         return None
 
     return {
-        "site": format_context_site(context_package.get("site")),
-        "zones": format_context_zones(context_package.get("zones", [])),
-        "droneports": format_context_droneports(context_package.get("droneports", [])),
-        "routes": format_context_routes(context_package.get("routes", [])),
+        "site": format_context_site(context.get("site")),
+        "zones": format_context_zones(context.get("zones", [])),
+        "droneports": format_context_droneports(context.get("droneports", [])),
+        "routes": format_context_routes(context.get("routes", [])),
+        "obstacles": format_context_obstacles(context.get("obstacles", [])),
     }
 
 
@@ -663,6 +669,25 @@ def format_context_route(route):
         "route_type": route["route_type"],
         "direction": route["direction"],
         "geometry": route["geometry"],
+    }
+
+
+def format_context_obstacles(obstacles):
+
+    return [format_context_obstacle(obstacle) for obstacle in obstacles]
+
+
+def format_context_obstacle(obstacle):
+
+    return {
+        "obstacle_id": str(obstacle["obstacle_id"]),
+        "site_id": str(obstacle["site_id"]),
+        "obstacle_name": obstacle["obstacle_name"],
+        "obstacle_type": obstacle["obstacle_type"],
+        "source": obstacle["source"],
+        "maximum_height_agl_ft": obstacle["maximum_height_agl_ft"],
+        "description": obstacle["description"],
+        "geometry": obstacle["geometry"],
     }
 
 

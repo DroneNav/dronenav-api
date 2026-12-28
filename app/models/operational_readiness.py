@@ -60,6 +60,10 @@ from app.config.constants import (
     ZONE_STATUS_ACTIVE,
     DRONEPORT_STATUS_ACTIVE,
     ROUTE_STATUS_ACTIVE,
+    SITE_STATUS_DELETED,
+    ZONE_STATUS_DELETED,
+    DRONEPORT_STATUS_DELETED,
+    ROUTE_STATUS_DELETED,
 )
     
 
@@ -69,18 +73,22 @@ def activate_overlay_record(overlay_type, overlay_id, activated_by):
         OVERLAY_TYPE_SITE: {
             "table": "sites",
             "id_column": "site_id",
+            "deleted_status": SITE_STATUS_DELETED,
         },
         OVERLAY_TYPE_ZONE: {
             "table": "zones",
             "id_column": "zone_id",
+            "deleted_status": ZONE_STATUS_DELETED,
         },
         OVERLAY_TYPE_DRONEPORT: {
             "table": "droneports",
             "id_column": "droneport_id",
+            "deleted_status": DRONEPORT_STATUS_DELETED,
         },
         OVERLAY_TYPE_ROUTE: {
             "table": "routes",
             "id_column": "route_id",
+            "deleted_status": ROUTE_STATUS_DELETED,
         },
     }
 
@@ -99,6 +107,7 @@ def activate_overlay_record(overlay_type, overlay_id, activated_by):
                     SET
                         operational_status = :operational_status
                     WHERE {config["id_column"]} = :overlay_id
+                      AND operational_status <> :deleted_status
                       AND survey_status = :survey_status
                       AND EXISTS (
                              SELECT 1
@@ -114,11 +123,12 @@ def activate_overlay_record(overlay_type, overlay_id, activated_by):
                     "operational_status": "active",
                     "survey_status": SURVEY_STATUS_APPROVED,
                     "review_status": REVIEW_STATUS_APPROVED,
+                    "deleted_status": config["deleted_status"],
                 }
             )
 
             if overlay_result.rowcount != 1:
-                raise Exception("Overlay not found or not approved")
+                raise Exception("Overlay not found, deleted or not approved")
 
             return {
                 "status": "active",
@@ -144,6 +154,7 @@ def activate_overlay_package_record(site_id, activated_by):
                     SELECT COUNT(*) AS approved
                     FROM sites
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                       AND survey_status = :survey_status
                       AND EXISTS (
                           SELECT 1
@@ -156,6 +167,7 @@ def activate_overlay_package_record(site_id, activated_by):
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_APPROVED,
                     "review_status": REVIEW_STATUS_APPROVED,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             ).scalar()
 
@@ -181,11 +193,13 @@ def activate_overlay_package_record(site_id, activated_by):
                       ) AS approved
                     FROM zones
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_APPROVED,
                     "review_status": REVIEW_STATUS_APPROVED,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             ).mappings().first()
 
@@ -214,11 +228,13 @@ def activate_overlay_package_record(site_id, activated_by):
                       ) AS approved
                     FROM droneports
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_APPROVED,
                     "review_status": REVIEW_STATUS_APPROVED,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             ).mappings().first()
 
@@ -246,13 +262,15 @@ def activate_overlay_package_record(site_id, activated_by):
                           )
                       ) AS approved
                     FROM routes
-                    WHERE origin_site_id = :site_id
-                       OR destination_site_id = :site_id
+                    WHERE (origin_site_id = :site_id
+                      AND  destination_site_id = :site_id)
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_APPROVED,
                     "review_status": REVIEW_STATUS_APPROVED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             ).mappings().first()
 
@@ -271,11 +289,13 @@ def activate_overlay_package_record(site_id, activated_by):
                     SET operational_status = :operational_status
                     WHERE site_id = :site_id
                       AND survey_status = :survey_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": SITE_STATUS_ACTIVE,
                     "survey_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -291,11 +311,13 @@ def activate_overlay_package_record(site_id, activated_by):
                     SET operational_status = :operational_status
                     WHERE site_id = :site_id
                       AND survey_status = :survey_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": ZONE_STATUS_ACTIVE,
                     "survey_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -308,11 +330,13 @@ def activate_overlay_package_record(site_id, activated_by):
                     SET operational_status = :operational_status
                     WHERE site_id = :site_id
                       AND survey_status = :survey_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": DRONEPORT_STATUS_ACTIVE,
                     "survey_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -323,13 +347,15 @@ def activate_overlay_package_record(site_id, activated_by):
                 text("""
                     UPDATE routes
                     SET operational_status = :operational_status
-                    WHERE (origin_site_id = :site_id OR destination_site_id = :site_id)
+                    WHERE (origin_site_id = :site_id AND destination_site_id = :site_id)
                       AND survey_status = :survey_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": ROUTE_STATUS_ACTIVE,
                     "survey_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -361,12 +387,14 @@ def deactivate_overlay_package_record(site_id):
                 UPDATE routes
                 SET
                     operational_status = :operational_status
-                WHERE origin_site_id = :site_id
-                   OR destination_site_id = :site_id
+                WHERE (origin_site_id = :site_id
+                   OR destination_site_id = :site_id)
+                 AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": ROUTE_STATUS_INACTIVE,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -380,10 +408,12 @@ def deactivate_overlay_package_record(site_id):
                 SET
                     operational_status = :operational_status
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": DRONEPORT_STATUS_INACTIVE,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -397,10 +427,12 @@ def deactivate_overlay_package_record(site_id):
                 SET
                     operational_status = :operational_status
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": ZONE_STATUS_INACTIVE,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -414,10 +446,12 @@ def deactivate_overlay_package_record(site_id):
                 SET
                     operational_status = :operational_status
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "operational_status": SITE_STATUS_INACTIVE,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -443,18 +477,22 @@ def deactivate_overlay_record(overlay_type, overlay_id):
         OVERLAY_TYPE_SITE: {
             "table": "sites",
             "id_column": "site_id",
+            "deleted_status": SITE_STATUS_DELETED,
         },
         OVERLAY_TYPE_ZONE: {
             "table": "zones",
             "id_column": "zone_id",
+            "deleted_status": ZONE_STATUS_DELETED,
         },
         OVERLAY_TYPE_DRONEPORT: {
             "table": "droneports",
             "id_column": "droneport_id",
+            "deleted_status": DRONEPORT_STATUS_DELETED,
         },
         OVERLAY_TYPE_ROUTE: {
             "table": "routes",
             "id_column": "route_id",
+            "deleted_status": ROUTE_STATUS_DELETED,
         },
     }
 
@@ -473,15 +511,17 @@ def deactivate_overlay_record(overlay_type, overlay_id):
                     SET
                         operational_status = :operational_status
                     WHERE {config["id_column"]} = :overlay_id
+                      AND operational_status <> :deleted_status
                      """),
                 {
                     "overlay_id": overlay_id,
                     "operational_status": "inactive",
+                    "deleted_status": config["deleted_status"],
                 }
             )
 
             if overlay_result.rowcount != 1:
-                raise Exception("Overlay not found")
+                raise Exception("Overlay not found or deleted")
 
             return {
                 "status": "inactive",

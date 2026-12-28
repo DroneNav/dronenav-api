@@ -131,7 +131,7 @@ def get_route_route(route_id):
     return jsonify(route)
 
 
-@routes_bp.route("/api/routes/<route_id>/context-package", methods=["GET", "OPTIONS"])
+@routes_bp.route("/api/routes/<route_id>/context", methods=["GET", "OPTIONS"])
 def get_route_context_route(route_id):
 
     if request.method == "OPTIONS":

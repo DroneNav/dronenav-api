@@ -62,6 +62,7 @@ from app.services.obstacle_service import (
     get_obstacles_by_site_id,
 )
 from app.services.overlay_package_service import (
+    get_site_package,
     survey_overlay_package,
     survey_overlay,
     expire_survey_overlay_package,
@@ -88,8 +89,8 @@ CORS(
 )
 
 
-@overlay_package_bp.route("/api/sites/<site_id>/package", methods=["GET", "OPTIONS"])
-def get_overlay_package_route(site_id):
+@overlay_package_bp.route("/api/sites/<site_id>/context", methods=["GET", "OPTIONS"])
+def get_site_context_route(site_id):
 
     if request.method == "OPTIONS":
         return "", 204
@@ -114,6 +115,23 @@ def get_overlay_package_route(site_id):
         "routes": routes or [],
         "obstacles": obstacles or [],
     })
+
+
+@overlay_package_bp.route("/api/sites/<site_id>/package", methods=["GET", "OPTIONS"])
+def get_site_package_route(site_id):
+
+    if request.method == "OPTIONS":
+        return "", 204
+
+    package, error = get_site_package(site_id)
+
+    if error:
+        return jsonify({
+            "status": "error",
+            "message": error
+        }), 404
+
+    return jsonify(package)
 
 
 @overlay_package_bp.route("/api/governance/sites/<site_id>/survey-package", methods=["POST", "OPTIONS"])

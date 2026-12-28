@@ -66,7 +66,7 @@ from app.config.constants import (
 )
 
 
-def get_context_package_record(site_id):
+def get_site_context_record(site_id):
 
     try:
         with engine.connect() as connection:
@@ -200,6 +200,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                         survey_status
                     FROM sites
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                       AND survey_status NOT IN (
                           :surveyed_status,
                           :submitted_status,
@@ -208,6 +209,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": SITE_STATUS_DELETED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "submitted_status": SURVEY_STATUS_SUBMITTED,
                     "approved_status": SURVEY_STATUS_APPROVED,
@@ -226,6 +228,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                         survey_status
                     FROM zones
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                       AND survey_status NOT IN (
                           :surveyed_status,
                           :submitted_status,
@@ -234,6 +237,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": ZONE_STATUS_DELETED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "submitted_status": SURVEY_STATUS_SUBMITTED,
                     "approved_status": SURVEY_STATUS_APPROVED,
@@ -252,6 +256,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                         survey_status
                     FROM droneports
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                       AND survey_status NOT IN (
                           :surveyed_status,
                           :submitted_status,
@@ -260,6 +265,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "submitted_status": SURVEY_STATUS_SUBMITTED,
                     "approved_status": SURVEY_STATUS_APPROVED,
@@ -278,6 +284,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                         survey_status
                     FROM obstacles
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                       AND survey_status NOT IN (
                           :surveyed_status,
                           :submitted_status,
@@ -286,6 +293,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "submitted_status": SURVEY_STATUS_SUBMITTED,
                     "approved_status": SURVEY_STATUS_APPROVED,
@@ -293,10 +301,10 @@ def select_unsubmitted_site_package_surveys(site_id):
             )
 
             # --------------------------------------------------------
-            # Shared Routes
+            # Contained Routes
             #
-            # Load all Routes connected to this Site. Do not decide
-            # eligibility in SQL. Classification occurs below.
+            # Load all non-deleted Routes contained within this Site.
+            # Classification occurs below.
             # --------------------------------------------------------
 
             route_result = connection.execute(
@@ -330,13 +338,15 @@ def select_unsubmitted_site_package_surveys(site_id):
 
                     FROM routes r
                     WHERE r.origin_site_id = :site_id
-                       OR r.destination_site_id = :site_id
+                      AND r.destination_site_id = :site_id
+                      AND r.operational_status <> :deleted_status
                     ORDER BY
                         r.route_name,
                         r.route_id
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                     "route_overlay_type": OVERLAY_TYPE_ROUTE,
                     "review_pending": REVIEW_STATUS_PENDING,
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
@@ -382,7 +392,7 @@ def select_unsubmitted_site_package_surveys(site_id):
                 "routes": missing_routes,
 
                 # Temporary diagnostic output. This lets us inspect how
-                # every connected Route was classified during V2 testing.
+                # every contained Route was classified during V2 testing.
                 "route_states": route_rows,
             }, None
 
@@ -437,8 +447,25 @@ def survey_overlay_package_record(site_id, surveyed_by):
 
         with engine.begin() as connection:
 
+            site_exists = connection.execute(
+                text("""
+                    SELECT site_id
+                    FROM sites
+                    WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
+                    FOR UPDATE
+                """),
+                {
+                    "site_id": site_id,
+                    "deleted_status": SITE_STATUS_DELETED,
+                }
+            ).scalar_one_or_none()
+
+            if site_exists is None:
+                raise Exception("Site not found or deleted")
+
             # --------------------------------------------------------
-            # Inspect and classify Routes connected to this Site
+            # Inspect and classify non-deleted Routes contained within this Site
             # --------------------------------------------------------
 
             route_state_result = connection.execute(
@@ -472,13 +499,15 @@ def survey_overlay_package_record(site_id, surveyed_by):
 
                     FROM routes r
                     WHERE r.origin_site_id = :site_id
-                       OR r.destination_site_id = :site_id
+                      AND r.destination_site_id = :site_id
+                      AND r.operational_status <> :deleted_status
                     ORDER BY
                         r.route_name,
                         r.route_id
                 """),
                 {
                     "site_id": site_id,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                     "route_overlay_type": OVERLAY_TYPE_ROUTE,
                     "review_pending": REVIEW_STATUS_PENDING,
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
@@ -537,6 +566,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                             surveyed_by = :surveyed_by,
                             last_surveyed_at = NOW()
                         WHERE route_id IN :route_ids
+                          AND operational_status <> :deleted_status
                     """).bindparams(
                         bindparam(
                             "route_ids",
@@ -547,6 +577,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         "route_ids": review_required_route_ids,
                         "survey_status": SURVEY_STATUS_SURVEYED,
                         "surveyed_by": surveyed_by,
+                        "deleted_status": ROUTE_STATUS_DELETED,
                     }
                 )
 
@@ -559,6 +590,12 @@ def survey_overlay_package_record(site_id, surveyed_by):
                             surveyed_at = NOW()
                         WHERE overlay_type = :overlay_type
                           AND overlay_id IN :route_ids
+                            AND EXISTS (
+                                SELECT 1
+                                FROM routes r
+                                WHERE r.route_id = overlay_reviews.overlay_id
+                                  AND r.operational_status <> :deleted_status
+                            )
                     """).bindparams(
                         bindparam(
                             "route_ids",
@@ -570,6 +607,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         "survey_status": SURVEY_STATUS_SURVEYED,
                         "surveyed_by": surveyed_by,
                         "overlay_type": OVERLAY_TYPE_ROUTE,
+                        "deleted_status": ROUTE_STATUS_DELETED,
                     }
                 )
 
@@ -597,12 +635,14 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         last_surveyed_at = NOW()
                     WHERE site_id = :site_id
                       AND survey_status = :surveyed_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -619,6 +659,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                           SELECT droneport_id
                           FROM droneports
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                 """),
                 {
@@ -627,6 +668,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
                     "overlay_type": OVERLAY_TYPE_DRONEPORT,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -643,12 +685,14 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         last_surveyed_at = NOW()
                     WHERE site_id = :site_id
                       AND survey_status = :surveyed_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -665,6 +709,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                           SELECT obstacle_id
                           FROM obstacles
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                 """),
                 {
@@ -673,6 +718,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
                     "overlay_type": OVERLAY_TYPE_OBSTACLE,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -689,12 +735,14 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         last_surveyed_at = NOW()
                     WHERE site_id = :site_id
                       AND survey_status = :surveyed_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -711,6 +759,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                           SELECT zone_id
                           FROM zones
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                 """),
                 {
@@ -719,6 +768,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
                     "overlay_type": OVERLAY_TYPE_ZONE,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -735,12 +785,14 @@ def survey_overlay_package_record(site_id, surveyed_by):
                         last_surveyed_at = NOW()
                     WHERE site_id = :site_id
                       AND survey_status = :surveyed_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -754,6 +806,12 @@ def survey_overlay_package_record(site_id, surveyed_by):
                     WHERE overlay_type = :overlay_type
                       AND overlay_id = :site_id
                       AND survey_status = :surveyed_status
+                      AND EXISTS (
+                          SELECT 1
+                          FROM sites s
+                          WHERE s.site_id = overlay_reviews.overlay_id
+                            AND s.operational_status <> :deleted_status
+                      )
                 """),
                 {
                     "site_id": site_id,
@@ -761,6 +819,7 @@ def survey_overlay_package_record(site_id, surveyed_by):
                     "surveyed_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
                     "overlay_type": OVERLAY_TYPE_SITE,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -799,22 +858,27 @@ def survey_overlay_record(overlay_type, overlay_id, surveyed_by):
         OVERLAY_TYPE_SITE: {
             "table": "sites",
             "id_column": "site_id",
+            "deleted_status": SITE_STATUS_DELETED,
         },
         OVERLAY_TYPE_ZONE: {
             "table": "zones",
             "id_column": "zone_id",
+            "deleted_status": ZONE_STATUS_DELETED,
         },
         OVERLAY_TYPE_DRONEPORT: {
             "table": "droneports",
             "id_column": "droneport_id",
+            "deleted_status": DRONEPORT_STATUS_DELETED,
         },
         OVERLAY_TYPE_ROUTE: {
             "table": "routes",
             "id_column": "route_id",
+            "deleted_status": ROUTE_STATUS_DELETED,
         },
         OVERLAY_TYPE_OBSTACLE: {
             "table": "obstacles",
             "id_column": "obstacle_id",
+            "deleted_status": OBSTACLE_STATUS_DELETED,
         },
     }
 
@@ -835,16 +899,18 @@ def survey_overlay_record(overlay_type, overlay_id, surveyed_by):
                         surveyed_by = :surveyed_by,
                         last_surveyed_at = NOW()
                     WHERE {config["id_column"]} = :overlay_id
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "overlay_id": overlay_id,
                     "survey_status": SURVEY_STATUS_SURVEYED,
                     "surveyed_by": surveyed_by,
+                    "deleted_status": config["deleted_status"],
                 }
             )
 
             if overlay_result.rowcount != 1:
-                raise Exception("Overlay not found")
+                raise Exception("Overlay not found or deleted")
 
             review_result = connection.execute(
 
@@ -883,8 +949,25 @@ def expire_survey_overlay_package_record(site_id):
     try:
         with engine.begin() as connection:
 
+            site_exists = connection.execute(
+                text("""
+                    SELECT site_id
+                    FROM sites
+                    WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
+                    FOR UPDATE
+                """),
+                {
+                    "site_id": site_id,
+                    "deleted_status": SITE_STATUS_DELETED,
+                }
+            ).scalar_one_or_none()
+
+            if site_exists is None:
+                raise Exception("Site not found or deleted")
+
             # --------------------------------------------------------
-            # Routes where this site is either origin or destination
+            # Non-deleted Routes contained within this Site
             # --------------------------------------------------------
             route_result = connection.execute(
 
@@ -894,11 +977,13 @@ def expire_survey_overlay_package_record(site_id):
                     survey_status = :survey_status,
                     surveyed_by = NULL
                 WHERE origin_site_id = :site_id
-                   OR destination_site_id = :site_id
+                  AND destination_site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -914,13 +999,15 @@ def expire_survey_overlay_package_record(site_id):
                      SELECT route_id
                      FROM routes
                      WHERE origin_site_id = :site_id
-                       OR destination_site_id = :site_id
+                       AND destination_site_id = :site_id
+                       AND operational_status <> :deleted_status
                      )
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
                     "overlay_type": OVERLAY_TYPE_ROUTE,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -935,10 +1022,12 @@ def expire_survey_overlay_package_record(site_id):
                     survey_status = :survey_status,
                     surveyed_by = NULL
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -954,12 +1043,14 @@ def expire_survey_overlay_package_record(site_id):
                      SELECT droneport_id
                      FROM droneports
                      WHERE site_id = :site_id
+                       AND operational_status <> :deleted_status
                      )
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
                     "overlay_type": OVERLAY_TYPE_DRONEPORT,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -974,10 +1065,12 @@ def expire_survey_overlay_package_record(site_id):
                         survey_status = :survey_status,
                         surveyed_by = NULL
                     WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -992,12 +1085,14 @@ def expire_survey_overlay_package_record(site_id):
                           SELECT obstacle_id
                           FROM obstacles
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
                     "overlay_type": OVERLAY_TYPE_OBSTACLE,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -1012,10 +1107,12 @@ def expire_survey_overlay_package_record(site_id):
                     survey_status = :survey_status,
                     surveyed_by = NULL
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -1031,12 +1128,14 @@ def expire_survey_overlay_package_record(site_id):
                      SELECT zone_id
                      FROM zones
                      WHERE site_id = :site_id
+                       AND operational_status <> :deleted_status
                      )
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
                     "overlay_type": OVERLAY_TYPE_ZONE,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -1051,10 +1150,12 @@ def expire_survey_overlay_package_record(site_id):
                     survey_status = :survey_status,
                     surveyed_by = NULL
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -1067,16 +1168,23 @@ def expire_survey_overlay_package_record(site_id):
                        surveyed_by = NULL
                    WHERE overlay_type = :overlay_type
                      AND overlay_id = :site_id
+                       AND EXISTS (
+                           SELECT 1
+                           FROM sites s
+                           WHERE s.site_id = overlay_reviews.overlay_id
+                             AND s.operational_status <> :deleted_status
+                       )
                 """),
                 {
                     "site_id": site_id,
                     "survey_status": SURVEY_STATUS_NOT_SURVEYED,
                     "overlay_type": OVERLAY_TYPE_SITE,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
             if site_result.rowcount != 1:
-                raise Exception(f"Site not found: {site_id}")
+                raise Exception(f"Site not found or deleted: {site_id}")
 
             return {
                 "status": "not_surveyed",
@@ -1103,22 +1211,27 @@ def expire_survey_overlay_record(overlay_type, overlay_id):
         OVERLAY_TYPE_SITE: {
             "table": "sites",
             "id_column": "site_id",
+            "deleted_status": SITE_STATUS_DELETED,
         },
         OVERLAY_TYPE_ZONE: {
             "table": "zones",
             "id_column": "zone_id",
+            "deleted_status": ZONE_STATUS_DELETED,
         },
         OVERLAY_TYPE_DRONEPORT: {
             "table": "droneports",
             "id_column": "droneport_id",
+            "deleted_status": DRONEPORT_STATUS_DELETED,
         },
         OVERLAY_TYPE_ROUTE: {
             "table": "routes",
             "id_column": "route_id",
+            "deleted_status": ROUTE_STATUS_DELETED,
         },
         OVERLAY_TYPE_OBSTACLE: {
             "table": "obstacles",
             "id_column": "obstacle_id",
+            "deleted_status": OBSTACLE_STATUS_DELETED,
         },
     }
 
@@ -1139,15 +1252,17 @@ def expire_survey_overlay_record(overlay_type, overlay_id):
                         survey_status = :survey_status,
                         surveyed_by = NULL
                     WHERE {config["id_column"]} = :overlay_id
+                      AND operational_status <> :deleted_status
                     """),
                     {
                         "overlay_id": overlay_id,
                         "survey_status": SURVEY_STATUS_NOT_SURVEYED,
+                        "deleted_status": config["deleted_status"],
                     }
             )
 
             if overlay_result.rowcount != 1:
-                raise Exception("Overlay not found")
+                raise Exception("Overlay not found or deleted")
 
             review_result = connection.execute(
 
@@ -1196,10 +1311,12 @@ def select_unapproved_site_package_reviews(site_id):
                     FROM sites
                     WHERE site_id = :site_id
                       AND survey_status <> :approved_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "approved_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -1216,10 +1333,12 @@ def select_unapproved_site_package_reviews(site_id):
                     FROM zones
                     WHERE site_id = :site_id
                       AND survey_status <> :approved_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "approved_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -1236,10 +1355,12 @@ def select_unapproved_site_package_reviews(site_id):
                     FROM droneports
                     WHERE site_id = :site_id
                       AND survey_status <> :approved_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "approved_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -1256,17 +1377,19 @@ def select_unapproved_site_package_reviews(site_id):
                     FROM obstacles
                     WHERE site_id = :site_id
                       AND survey_status <> :approved_status
+                      AND operational_status <> :deleted_status
                 """),
                 {
                     "site_id": site_id,
                     "approved_status": SURVEY_STATUS_APPROVED,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
             # --------------------------------------------------------
-            # Connected Routes
+            # Contained Routes
             #
-            # Load every connected Route and its current review state.
+            # Load every non-deleted contained Route and its current review state.
             # Route eligibility is classified below rather than decided
             # solely from routes.survey_status.
             # --------------------------------------------------------
@@ -1310,7 +1433,8 @@ def select_unapproved_site_package_reviews(site_id):
 
                     FROM routes r
                     WHERE r.origin_site_id = :site_id
-                       OR r.destination_site_id = :site_id
+                      AND r.destination_site_id = :site_id
+                      AND r.operational_status <> :deleted_status
                     ORDER BY
                         r.route_name,
                         r.route_id
@@ -1322,6 +1446,7 @@ def select_unapproved_site_package_reviews(site_id):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "review_approved": REVIEW_STATUS_APPROVED,
                     "review_rejected": REVIEW_STATUS_REJECTED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -1337,8 +1462,8 @@ def select_unapproved_site_package_reviews(site_id):
 
                 route["package_review_state"] = route_state
 
-                # Only a governance-complete shared Route satisfies the
-                # package's final review dependency.
+                # Only a governance-complete contained Route satisfies
+                # the Package's final review dependency.
                 if route_state != "governance_complete":
                     unapproved_routes.append(route)
 
@@ -1360,8 +1485,8 @@ def select_unapproved_site_package_reviews(site_id):
                     for row in obstacle_result.mappings().all()
                 ],
 
-                # Any Route that has not completed governance blocks the
-                # Site package's final approval.
+                # Any contained Route that has not completed governance
+                # blocks the Site Package's final approval.
                 "routes": unapproved_routes,
 
                 # Temporary diagnostic output for direct V2 testing.
@@ -1374,7 +1499,7 @@ def select_unapproved_site_package_reviews(site_id):
 
 def classify_site_package_review_route(route):
     """
-    Classify the review state of a Route connected to a Site package.
+    Classify the review state of a Route contained within a Site Package.
 
     This function performs no database writes.
 
@@ -1408,8 +1533,25 @@ def approve_site_review_package_record(site_id, reviewed_by):
 
         with engine.begin() as connection:
 
+            site_exists = connection.execute(
+                text("""
+                    SELECT site_id
+                    FROM sites
+                    WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
+                    FOR UPDATE
+                """),
+                {
+                    "site_id": site_id,
+                    "deleted_status": SITE_STATUS_DELETED,
+                }
+            ).scalar_one_or_none()
+
+            if site_exists is None:
+                raise Exception("Site not found or deleted")
+
             # --------------------------------------------------------
-            # Inspect connected Route review states
+            # Inspect non-deleted contained Route review states
             # --------------------------------------------------------
 
             route_state_result = connection.execute(
@@ -1451,7 +1593,8 @@ def approve_site_review_package_record(site_id, reviewed_by):
 
                     FROM routes r
                     WHERE r.origin_site_id = :site_id
-                       OR r.destination_site_id = :site_id
+                      AND r.destination_site_id = :site_id
+                      AND r.operational_status <> :deleted_status
                     ORDER BY
                         r.route_name,
                         r.route_id
@@ -1463,6 +1606,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "review_approved": REVIEW_STATUS_APPROVED,
                     "review_rejected": REVIEW_STATUS_REJECTED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -1472,7 +1616,6 @@ def approve_site_review_package_record(site_id, reviewed_by):
             ]
 
             review_required_route_ids = []
-            review_in_progress_route_ids = []
             governance_complete_route_ids = []
             review_rejected_route_ids = []
 
@@ -1481,13 +1624,6 @@ def approve_site_review_package_record(site_id, reviewed_by):
                 route_state = classify_site_package_review_route(route)
                 route_id = route["overlay_id"]
 
-                origin_site_id = route["origin_site_id"]
-                destination_site_id = route["destination_site_id"]
-
-                is_shared_route = (
-                    origin_site_id != destination_site_id
-                )
-
                 if route_state == "governance_complete":
                     governance_complete_route_ids.append(route_id)
 
@@ -1495,16 +1631,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     review_rejected_route_ids.append(route_id)
 
                 elif route_state == "review_in_progress":
-
-                    # A shared Route is already being reviewed through
-                    # another connected Site package. Leave it untouched.
-                    if is_shared_route:
-                        review_in_progress_route_ids.append(route_id)
-
-                    # A non-shared Route belongs entirely to this Site
-                    # package and its pending review is approved here.
-                    else:
-                        review_required_route_ids.append(route_id)
+                    review_required_route_ids.append(route_id)
 
                 elif route_state == "review_required":
                     review_required_route_ids.append(route_id)
@@ -1513,12 +1640,6 @@ def approve_site_review_package_record(site_id, reviewed_by):
                 raise Exception(
                     "Site package contains one or more Routes "
                     "with rejected reviews"
-                )
-
-            if review_in_progress_route_ids:
-                raise Exception(
-                    "Site package contains one or more shared Routes "
-                    "whose reviews are still in progress"
                 )
 
             # --------------------------------------------------------
@@ -1540,6 +1661,12 @@ def approve_site_review_package_record(site_id, reviewed_by):
                               :review_pending,
                               :review_submitted
                           )
+                          AND EXISTS (
+                              SELECT 1
+                              FROM routes r
+                              WHERE r.route_id = overlay_reviews.overlay_id
+                                AND r.operational_status <> :deleted_status
+                          )
                     """).bindparams(
                         bindparam(
                             "route_ids",
@@ -1553,6 +1680,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                         "review_submitted": REVIEW_STATUS_SUBMITTED,
                         "overlay_type": OVERLAY_TYPE_ROUTE,
                         "reviewed_by": reviewed_by,
+                        "deleted_status": ROUTE_STATUS_DELETED,
                     }
                 )
 
@@ -1578,6 +1706,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                           SELECT droneport_id
                           FROM droneports
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1591,6 +1720,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_DRONEPORT,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -1610,6 +1740,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                           SELECT obstacle_id
                           FROM obstacles
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1623,6 +1754,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_OBSTACLE,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -1642,6 +1774,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                           SELECT zone_id
                           FROM zones
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1655,6 +1788,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_ZONE,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -1671,6 +1805,12 @@ def approve_site_review_package_record(site_id, reviewed_by):
                         reviewed_at = NOW()
                     WHERE overlay_type = :overlay_type
                       AND overlay_id = :site_id
+                      AND EXISTS (
+                          SELECT 1
+                          FROM sites s
+                          WHERE s.site_id = overlay_reviews.overlay_id
+                            AND s.operational_status <> :deleted_status
+                      )
                       AND review_status IN (
                           :review_pending,
                           :review_submitted
@@ -1683,6 +1823,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_SITE,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -1691,9 +1832,7 @@ def approve_site_review_package_record(site_id, reviewed_by):
                 "site_id": site_id,
                 "reviewed_by": reviewed_by,
                 "route_reviews_updated": route_reviews_updated,
-                "routes_review_in_progress": len(
-                    review_in_progress_route_ids
-                ),
+                "routes_review_in_progress": 0,
                 "routes_governance_complete": len(
                     governance_complete_route_ids
                 ),
@@ -1721,8 +1860,25 @@ def reject_site_review_package_record(
 
         with engine.begin() as connection:
 
+            site_exists = connection.execute(
+                text("""
+                    SELECT site_id
+                    FROM sites
+                    WHERE site_id = :site_id
+                      AND operational_status <> :deleted_status
+                    FOR UPDATE
+                """),
+                {
+                    "site_id": site_id,
+                    "deleted_status": SITE_STATUS_DELETED,
+                }
+            ).scalar_one_or_none()
+
+            if site_exists is None:
+                raise Exception("Site not found or deleted")
+
             # --------------------------------------------------------
-            # Inspect connected Route review states
+            # Inspect non-deleted contained Route review states
             # --------------------------------------------------------
 
             route_state_result = connection.execute(
@@ -1764,7 +1920,8 @@ def reject_site_review_package_record(
 
                     FROM routes r
                     WHERE r.origin_site_id = :site_id
-                       OR r.destination_site_id = :site_id
+                      AND r.destination_site_id = :site_id
+                      AND r.operational_status <> :deleted_status
                     ORDER BY
                         r.route_name,
                         r.route_id
@@ -1776,6 +1933,7 @@ def reject_site_review_package_record(
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "review_approved": REVIEW_STATUS_APPROVED,
                     "review_rejected": REVIEW_STATUS_REJECTED,
+                    "deleted_status": ROUTE_STATUS_DELETED,
                 }
             )
 
@@ -1785,21 +1943,13 @@ def reject_site_review_package_record(
             ]
 
             reject_route_ids = []
-            shared_review_in_progress_route_ids = []
-            governance_complete_route_ids = []
             previously_rejected_route_ids = []
+            governance_complete_route_ids = []
 
             for route in route_rows:
 
                 route_state = classify_site_package_review_route(route)
                 route_id = route["overlay_id"]
-
-                origin_site_id = route["origin_site_id"]
-                destination_site_id = route["destination_site_id"]
-
-                is_shared_route = (
-                    origin_site_id != destination_site_id
-                )
 
                 if route_state == "governance_complete":
                     governance_complete_route_ids.append(route_id)
@@ -1808,19 +1958,7 @@ def reject_site_review_package_record(
                     previously_rejected_route_ids.append(route_id)
 
                 elif route_state == "review_in_progress":
-
-                    # A shared Route may be participating in another
-                    # Site package's review. Rejecting this package must
-                    # not reject or alter that shared Route review.
-                    if is_shared_route:
-                        shared_review_in_progress_route_ids.append(
-                            route_id
-                        )
-
-                    # A Site-to-itself Route belongs to this package.
-                    # Its pending review is rejected with the package.
-                    else:
-                        reject_route_ids.append(route_id)
+                    reject_route_ids.append(route_id)
 
                 elif route_state == "review_required":
 
@@ -1831,7 +1969,7 @@ def reject_site_review_package_record(
                     reject_route_ids.append(route_id)
 
             # --------------------------------------------------------
-            # Reject only Route reviews belonging to this package
+            # Reject only non-deleted contained Route reviews
             # --------------------------------------------------------
 
             if reject_route_ids:
@@ -1849,6 +1987,12 @@ def reject_site_review_package_record(
                               :review_pending,
                               :review_submitted
                           )
+                          AND EXISTS (
+                              SELECT 1
+                              FROM routes r
+                              WHERE r.route_id = overlay_reviews.overlay_id
+                                AND r.operational_status <> :deleted_status
+                          )
                     """).bindparams(
                         bindparam(
                             "route_ids",
@@ -1862,6 +2006,7 @@ def reject_site_review_package_record(
                         "review_submitted": REVIEW_STATUS_SUBMITTED,
                         "overlay_type": OVERLAY_TYPE_ROUTE,
                         "reviewed_by": reviewed_by,
+                        "deleted_status": ROUTE_STATUS_DELETED,
                     }
                 )
 
@@ -1887,6 +2032,7 @@ def reject_site_review_package_record(
                           SELECT droneport_id
                           FROM droneports
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1900,6 +2046,7 @@ def reject_site_review_package_record(
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_DRONEPORT,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": DRONEPORT_STATUS_DELETED,
                 }
             )
 
@@ -1919,6 +2066,7 @@ def reject_site_review_package_record(
                           SELECT obstacle_id
                           FROM obstacles
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1932,6 +2080,7 @@ def reject_site_review_package_record(
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_OBSTACLE,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": OBSTACLE_STATUS_DELETED,
                 }
             )
 
@@ -1951,6 +2100,7 @@ def reject_site_review_package_record(
                           SELECT zone_id
                           FROM zones
                           WHERE site_id = :site_id
+                            AND operational_status <> :deleted_status
                       )
                       AND review_status IN (
                           :review_pending,
@@ -1964,6 +2114,7 @@ def reject_site_review_package_record(
                     "review_submitted": REVIEW_STATUS_SUBMITTED,
                     "overlay_type": OVERLAY_TYPE_ZONE,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": ZONE_STATUS_DELETED,
                 }
             )
 
@@ -1981,6 +2132,12 @@ def reject_site_review_package_record(
                         reviewed_at = NOW()
                     WHERE overlay_type = :overlay_type
                       AND overlay_id = :site_id
+                      AND EXISTS (
+                          SELECT 1
+                          FROM sites s
+                          WHERE s.site_id = overlay_reviews.overlay_id
+                            AND s.operational_status <> :deleted_status
+                      )
                       AND review_status IN (
                           :review_pending,
                           :review_submitted
@@ -1994,6 +2151,7 @@ def reject_site_review_package_record(
                     "overlay_type": OVERLAY_TYPE_SITE,
                     "review_comments": review_comments,
                     "reviewed_by": reviewed_by,
+                    "deleted_status": SITE_STATUS_DELETED,
                 }
             )
 
@@ -2002,9 +2160,7 @@ def reject_site_review_package_record(
                 "site_id": site_id,
                 "reviewed_by": reviewed_by,
                 "route_reviews_updated": route_reviews_updated,
-                "shared_route_reviews_untouched": len(
-                    shared_review_in_progress_route_ids
-                ),
+                "shared_route_reviews_untouched": 0,
                 "routes_governance_complete": len(
                     governance_complete_route_ids
                 ),

@@ -964,7 +964,7 @@ def select_routes(survey_status=None):
         return result.mappings().all()
 
 
-def select_routes_by_site_id(site_id):
+def select_routes_by_site_id(site_id, contained_only=False):
     with engine.connect() as connection:
         result = connection.execute(
             text("""
@@ -989,14 +989,22 @@ def select_routes_by_site_id(site_id):
                 FROM routes
                 WHERE routes.operational_status <> :deleted_status
                   AND (
-                        routes.origin_site_id = :site_id
-                        OR routes.destination_site_id = :site_id
+                        (routes.origin_site_id = :site_id
+                         AND routes.destination_site_id = :site_id)
+                        OR (
+                            NOT :contained_only
+                            AND (
+                                routes.origin_site_id = :site_id
+                                OR routes.destination_site_id = :site_id
+                            )
+                        )
                   )
                 ORDER BY routes.created_at DESC
             """),
             {
                 "site_id": site_id,
                 "deleted_status": ROUTE_STATUS_DELETED,
+                "contained_only": contained_only,
             }
         )
 

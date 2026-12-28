@@ -517,10 +517,12 @@ def select_droneports_by_site(site_id):
                     created_at
                 FROM droneports
                 WHERE site_id = :site_id
+                  AND operational_status <> :deleted_status
                 ORDER BY created_at ASC
             """),
             {
                 "site_id": site_id,
+                "deleted_status": DRONEPORT_STATUS_DELETED,
             },
         )
 
