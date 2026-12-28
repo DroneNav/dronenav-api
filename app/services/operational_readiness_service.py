@@ -42,6 +42,8 @@ operations. All operational use remains the responsibility
 of the aircraft operator and applicable regulatory authorities.
 """
 
+from app.config.registry import registry_notify
+
 from app.models.operational_readiness import (
     activate_overlay_record,
     activate_overlay_package_record,
@@ -77,6 +79,9 @@ def activate_overlay(overlay_type, overlay_id, data):
     if error:
         return None, error
 
+    if normalized_overlay_type in ("site", "droneport"):
+        registry_notify(normalized_overlay_type, overlay_id, "active")
+
     return result, None
 
 
@@ -101,6 +106,8 @@ def activate_overlay_package(site_id, data):
     if error:
         return None, error
 
+    registry_notify("package", site_id, "active")
+
     return result, None
 
 
@@ -112,6 +119,8 @@ def deactivate_overlay_package(site_id):
 
     if error:
         return None, error
+
+    registry_notify("package", site_id, "inactive")
 
     return result, None
 
@@ -130,6 +139,9 @@ def deactivate_overlay(overlay_type, overlay_id):
 
     if error:
         return None, error
+
+    if normalized_overlay_type in ("site", "droneport"):
+        registry_notify(normalized_overlay_type, overlay_id, "inactive")
 
     return result, None
 

@@ -79,6 +79,8 @@ from app.services.elevation_service import (
     resolve_coordinate_elevations,
 )
 
+from app.config.registry import registry_notify
+
 
 def validate_site_payload(data):
     required_fields = [
@@ -330,6 +332,8 @@ def delete_site(site_id, deleted_by):
     row = soft_delete_site(site_id, deleted_by)
 
     if row is not None:
+        registry_notify("site", site_id, "deleted")
+
         return {
             "status": "deleted",
             "site_id": str(row["site_id"]),

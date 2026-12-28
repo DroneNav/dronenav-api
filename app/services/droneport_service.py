@@ -65,6 +65,8 @@ from app.models.droneport_model import (
 from app.services.timezone_service import resolve_droneport_timezone
 from app.services.timezone_service import derive_timezone_from_coordinates
 
+from app.config.registry import registry_notify
+
 
 def validate_droneport_payload(data):
     required_fields = [
@@ -300,6 +302,8 @@ def delete_droneport(droneport_id, deleted_by):
     row = soft_delete_droneport(droneport_id, deleted_by)
 
     if row is not None:
+        registry_notify("droneport", droneport_id, "deleted")
+
         return {
             "status": "deleted",
             "droneport_id": str(row["droneport_id"]),
