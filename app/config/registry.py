@@ -119,6 +119,15 @@ def _registry_request(method, endpoint, payload=None):
                 allow_redirects=False,
             )
 
+            logger.log(
+                logging.DEBUG if 200 <= response.status_code < 300
+                else logging.WARNING,
+                "Registry response: method=%s endpoint=%s status=%s",
+                method,
+                endpoint,
+                response.status_code,
+            )
+
             replacement_key = response.headers.get(
                 "X-DroneNav-Registration-Key"
             )
